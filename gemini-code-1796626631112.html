@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>임신 사전건강관리 지원 - 서류 제출 A/B 테스트</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      background-color: #eef2f6;
+      margin: 0;
+      padding: 0;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    function ABTestPrototype() {
+      const [mode, setMode] = useState('A'); // 'A' | 'B' | 'SURVEY'
+      const [timerA, setTimerA] = useState(0);
+      const [timerB, setTimerB] = useState(0);
+      const [completedA, setCompletedA] = useState(false);
+      const [completedB, setCompletedB] = useState(false);
+
+      // Flow A States (기존 e보건소 2단계)
+      const [stepA, setStepA] = useState(1); // 1: 신청안내, 2: 구비서류
+      const [docRowsA, setDocRowsA] = useState([
+        { id: 1, category1: '', category2: '', fileName: '' }
+      ]);
+      const [alertMsgA, setAlertMsgA] = useState('');
+
+      // Flow B States (개선 AI 자동 스캔 7단계)
+      // 1: 서류 준비 안내
+      // 2: 1차 스캔 대기
+      // 3: 영수증 인식 팝업
+      // 4: 2차 스캔 대기
+      // 5: 필수 서류 모두 인식 팝업
+      // 6: 스캔 완료 확인
+      // 7: 서류 제출 완료
+      const [stepB, setStepB] = useState(1);
+
+      // Survey States
+      const [q1, setQ1] = useState('');
+      const [q2, setQ2] = useState('');
+      const [q3, setQ3] = useState('');
+      const [surveySubmitted, setSurveySubmitted] = useState(false);
+
+      // Live Timer
+      useEffect(() => {
+        const interval = setInterval(() => {
+          if (mode === 'A' && !completedA) {
+            setTimerA((prev) => prev + 1);
+          } else if (mode === 'B' && !completedB) {
+            setTimerB((prev) => prev + 1);
+          }
+        }, 1000);
+        return () => clearInterval(interval);
+      }, [mode, completedA, completedB]);
+
+      const formatTime = (sec) => {
+        const m = Math.floor(sec / 60);
+        const s = sec % 60;
+        return `${m > 0 ? m + '분 ' : ''}${s}초`;
+      };
+
+      // Flow A Handlers
+      const handleAddRowA = () => {
+        setDocRowsA([...docRowsA, { id: Date.now(), category1: '', category2: '', fileName: '' }]);
+      };
+
+      const handleRemoveRowA = (id) => {
+        if (docRowsA.length > 1) {
+          setDocRowsA(docRowsA.filter((r) => r.id !== id));
+        }
+      };
+
+      const handleUpdateRowA = (id, field, value) => {
+        setDocRowsA(
+          docRowsA.map((r) => {
+            if (r.id === id) {
+              if (field === 'category1') {
+                return { ...r, category1: value, category2: '' };
+              }
+              return { ...r, [field]: value };
+            }
+            return r;
+          })
+        );
+      };
+
+      const handleAttachFileA = (id) => {
+        const row = docRowsA.find((r) => r.id === id);
+        if (!row.category1 || !row.category2) {
+          setAlertMsgA('상단 서류 구분(1차·2차 분류)을 먼저 선택해 주세요.');
+          return;
+        }
+        const mockFile =
+          row.category2 === '진료비 계산서·영수증'
+            ? 'IMG_2026_영수증.jpg (1.8MB)'
+            : 'IMG_2026_세부내역서.jpg (2.1MB)';
+        handleUpdateRowA(id, 'fileName', mockFile);
+      };
+
+      const handleSubmitA = () => {
+        const hasReceipt = docRowsA.some(
+          (r) => r.category2 === '진료비 계산서·영수증' && r.fileName
+        );
+        const hasDetail = docRowsA.some(
+          (r) => r.category2 === '진료비 세부내역서' && r.fileName
+        );
+        if (!hasReceipt || !hasDetail) {
+          setAlertMsgA(
+            '필수 구비서류 2종(진료비 계산서·영수증, 진료비 세부내역서)을 모두 분류 선택 후 파일첨부 해주세요.'
+          );
+          return;
+        }
+        setCompletedA(true);
+        setAlertMsgA('A안(기존 e보건소 방식) 최종제출이 완료되었습니다! 상단에서 B안도 체험해 보세요.');
+      };
+
+      const resetFlowA = () => {
+        setStepA(1);
+        setDocRowsA([{ id: 1, category1: '', category2: '', fileName: '' }]);
+        setTimerA(0);
+        setCompletedA(false);
+      };
+
+      const resetFlowB = () => {
+        setStepB(1);
+        setTimerB(0);
+        setCompletedB(false);
+      };
+
+      return (
+        <div className="min-h-screen flex flex-col items-center pb-10">
+          {/* 상단 테스트 컨트롤 바 */}
+          <header className="w-full bg-slate-900 text-white shadow-md sticky top-0 z-50">
+            <div className="max-w-4xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span className="bg-blue-600 text-xs font-bold px-2 py-1 rounded">A/B TEST</span>
+                <h1 className="text-sm sm:text-base font-bold">서류 제출 UX 비교 프로토타입</h1>
+              </div>
+
+              {/* 모드 전환 버튼 */}
+              <div className="flex bg-slate-800 p-1 rounded-xl gap-1">
+                <button
+                  onClick={() => setMode('A')}
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                    mode === 'A'
+                      ? 'bg-white text-slate-900 shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  A안: 기존 e보건소 {completedA && '✅'}
+                </button>
+                <button
+                  onClick={() => setMode('B')}
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                    mode === 'B'
+                      ? 'bg-blue-500 text-white shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  B안: AI 자동 스캔 {completedB && '✅'}
+                </button>
+                <button
+                  onClick={() => setMode('SURVEY')}
+                  className={`px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition ${
+                    mode === 'SURVEY'
+                      ? 'bg-emerald-500 text-white shadow'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  비교 설문 응답
+                </button>
+              </div>
+            </div>
+
+            {/* 실시간 타이머 & 단계 표시줄 */}
+            {mode !== 'SURVEY' && (
+              <div className="bg-slate-800 border-t border-slate-700 px-4 py-2">
+                <div className="max-w-md mx-auto flex items-center justify-between text-xs text-slate-300">
+                  <div>
+                    진행 단계:{' '}
+                    <span className="text-white font-bold">
+                      {mode === 'A' ? `${stepA} / 2 단계` : `${stepB} / 7 단계`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span>
+                      경과 시간:{' '}
+                      <span className="text-amber-400 font-bold">
+                        {formatTime(mode === 'A' ? timerA : timerB)}
+                      </span>
+                    </span>
+                    <button
+                      onClick={mode === 'A' ? resetFlowA : resetFlowB}
+                      className="text-slate-400 hover:text-white underline"
+                    >
+                      초기화
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </header>
+
+          {/* 안내 배너 */}
+          {mode !== 'SURVEY' && (
+            <div className="max-w-md w-full px-4 mt-4">
+              <div className="bg-white border border-slate-200 rounded-xl p-3 text-xs text-slate-600 shadow-sm">
+                {mode === 'A' ? (
+                  <p>
+                    <strong className="text-slate-900">[미션 A]</strong> 기존 e보건소 모바일 웹 방식으로{' '}
+                    <span className="text-blue-600 font-semibold">① 진료비 계산서·영수증</span>과{' '}
+                    <span className="text-blue-600 font-semibold">② 진료비 세부내역서</span> 2장을 각각 분류해 최종제출 해보세요.
+                  </p>
+                ) : (
+                  <p>
+                    <strong className="text-blue-600">[미션 B]</strong> 개선된 AI 자동 인식 스캔 방식으로 서류 2장을 순서 상관없이 촬영해 제출을 완료해 보세요.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 메인 모바일 프레임 영역 */}
+          {mode !== 'SURVEY' ? (
+            <div className="mt-4 w-[380px] max-w-[95vw] h-[740px] bg-white rounded-[36px] shadow-2xl border-[6px] border-slate-800 overflow-hidden flex flex-col relative">
+              {/* 상단 상태바 */}
+              <div className="h-7 bg-white px-6 flex items-center justify-between text-[11px] font-semibold text-slate-800 shrink-0">
+                <span>9:30</span>
+                <div className="flex items-center gap-1.5">
+                  <span>5G</span>
+                  <div className="w-4 h-2.5 border border-slate-800 rounded-sm p-[1px]">
+                    <div className="w-full h-full bg-slate-800"></div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ================= FLOW A: 기존 e보건소 ================= */}
+              {mode === 'A' && (
+                <div className="flex-1 flex flex-col overflow-hidden bg-white">
+                  {/* 브라우저 주소창 */}
+                  <div className="bg-slate-100 px-3 py-2 flex items-center justify-between border-b border-slate-200 text-xs text-slate-600 shrink-0">
+                    <span className="font-mono">🔒 e-health.go.kr</span>
+                    <span className="text-[10px] bg-slate-200 px-1.5 py-0.5 rounded">모바일 웹</span>
+                  </div>
+
+                  {/* e보건소 헤더 */}
+                  <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between shrink-0">
+                    <span className="text-slate-700 font-bold">☰</span>
+                    <span className="font-extrabold text-teal-700 text-base">e보건소</span>
+                    <span className="text-slate-700">🔍</span>
+                  </div>
+
+                  {/* Step A-1: 의료비지원 신청 안내 */}
+                  {stepA === 1 && (
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                      <div className="bg-teal-50 border border-teal-100 rounded-lg p-3">
+                        <h2 className="font-bold text-slate-900 text-base">임신 사전건강관리 지원</h2>
+                        <p className="text-xs text-teal-700 mt-0.5">의료비지원 청구 (온라인 신청)</p>
+                      </div>
+
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-800 mb-2 flex items-center gap-1">
+                          <span className="text-teal-600">ⓘ</span> 의료비지원 신청 안내
+                        </h3>
+                        <div className="border border-slate-300 rounded p-3 text-[11px] text-slate-600 space-y-2 leading-relaxed bg-slate-50">
+                          <p>- 의료비지원사업의 내용을 숙지한 후 온라인 신청에 응하시기 바라며, 반려처리 되는 경우 신청일자 상 불이익을 받을 수 있습니다.</p>
+                          <p>- 가구원 전체가 동의를 완료하지 않으면, 의료비지원 신청이 완료되지 않습니다.</p>
+                          <p>- 신청완료시 신청 당일이 신청일이 되며, 완료한 신청서는 담당 공무원의 확인 후 접수됩니다.</p>
+                          <p>- 제출완료 후에는 수정/삭제가 불가능합니다. 필요 시 관할 보건소로 연락하여 반려요청 하시기 바랍니다.</p>
+                          <p>- 신청서의 내용을 허위로 기재하는 등 기타 부정한 방법에 의하여 의료비를 지원받거나 타인으로 하여금 지원받게 할 경우에는 보조금 관리에 관한 법률 제40조(벌칙)에 따라 10년 이하의 징역 또는 1억원 이하의 벌금에 처할 수 있습니다.</p>
+                        </div>
+                      </div>
+
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-800 mb-2">신청인 정보</h3>
+                        <div className="border-t border-b border-slate-300 text-xs">
+                          <div className="flex border-b border-slate-200">
+                            <div className="w-24 bg-slate-100 p-2.5 font-semibold text-slate-700">성명</div>
+                            <div className="flex-1 p-2.5 text-slate-800">김민지</div>
+                          </div>
+                          <div className="flex border-b border-slate-200">
+                            <div className="w-24 bg-slate-100 p-2.5 font-semibold text-slate-700">관할보건소</div>
+                            <div className="flex-1 p-2.5 text-slate-800">성남시 분당구 보건소</div>
+                          </div>
+                          <div className="flex">
+                            <div className="w-24 bg-slate-100 p-2.5 font-semibold text-slate-700">환급계좌</div>
+                            <div className="flex-1 p-2.5 text-slate-800">신한은행 110-555-123456</div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-2 pb-4">
+                        <button
+                          onClick={() => setStepA(2)}
+                          className="w-full py-3 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded text-sm transition"
+                        >
+                          다음 (구비서류 첨부로 이동) &gt;
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Step A-2: 구비서류 수동 첨부 */}
+                  {stepA === 2 && (
+                    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-800">구비서류</h3>
+                        <button
+                          onClick={handleAddRowA}
+                          className="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold px-3 py-1.5 rounded"
+                        >
+                          + 파일추가
+                        </button>
+                      </div>
+
+                      {/* 서류 첨부 행 리스트 */}
+                      <div className="space-y-3">
+                        {docRowsA.map((row) => (
+                          <div
+                            key={row.id}
+                            className="border border-slate-300 rounded p-3 bg-slate-50 space-y-2"
+                          >
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => handleRemoveRowA(row.id)}
+                                className="w-6 h-6 rounded-full bg-slate-700 text-white text-xs flex items-center justify-center shrink-0"
+                                title="행 삭제"
+                              >
+                                ✕
+                              </button>
+                              <select
+                                value={row.category1}
+                                onChange={(e) => handleUpdateRowA(row.id, 'category1', e.target.value)}
+                                className="flex-1 border border-slate-300 bg-white rounded px-2 py-1.5 text-xs text-slate-700"
+                              >
+                                <option value="">선택 (1차 분류)</option>
+                                <option value="의료비서류">의료비청구서류</option>
+                                <option value="가구원서류">가구원확인서류</option>
+                                <option value="기타서류">기타서류</option>
+                              </select>
+                            </div>
+
+                            <div className="pl-8">
+                              <select
+                                value={row.category2}
+                                onChange={(e) => handleUpdateRowA(row.id, 'category2', e.target.value)}
+                                disabled={!row.category1}
+                                className="w-full border border-slate-300 bg-white rounded px-2 py-1.5 text-xs text-slate-700 disabled:bg-slate-100"
+                              >
+                                <option value="">선택 (2차 세부 서류명)</option>
+                                {row.category1 === '의료비서류' && (
+                                  <>
+                                    <option value="진료비 계산서·영수증">진료비 계산서·영수증</option>
+                                    <option value="진료비 세부내역서">진료비 세부내역서</option>
+                                    <option value="처방전">처방전</option>
+                                  </>
+                                )}
+                                {row.category1 === '가구원서류' && (
+                                  <>
+                                    <option value="주민등록등본">주민등록등(초)본</option>
+                                    <option value="가족관계증명서">가족관계증명서</option>
+                                  </>
+                                )}
+                                {row.category1 === '기타서류' && (
+                                  <option value="기타서류">기타서류 기타</option>
+                                )}
+                              </select>
+                            </div>
+
+                            <div className="pl-8 flex items-center gap-2">
+                              <button
+                                onClick={() => handleAttachFileA(row.id)}
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-1.5 rounded shrink-0"
+                              >
+                                파일첨부
+                              </button>
+                              <span className="text-[11px] text-slate-600 truncate">
+                                {row.fileName || '선택된 파일 없음'}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* 행정 안내 텍스트 */}
+                      <div className="border border-slate-200 rounded p-3 text-[11px] text-slate-500 space-y-1.5 bg-white">
+                        <p className="font-bold text-slate-700">• 구비서류 첨부방법</p>
+                        <p>1. [진료비 계산서·영수증] : 의료비청구서류 - 진료비 계산서·영수증</p>
+                        <p>2. [진료비 세부내역서] : 의료비청구서류 - 진료비 세부내역서</p>
+                        <p className="text-red-500 pt-1">! 첨부파일은 [jpg, jpeg, png, gif, pdf, bmp] 파일만 등록 가능합니다.</p>
+                        <p>! 첨부파일 하나의 최대 용량은 [5MB] 입니다.</p>
+                      </div>
+
+                      {/* 하단 저장 / 최종제출 버튼 */}
+                      <div className="grid grid-cols-2 gap-2 pt-2 pb-4">
+                        <button
+                          onClick={() => setAlertMsgA('임시 저장되었습니다.')}
+                          className="py-3 bg-slate-700 text-white text-xs font-bold rounded"
+                        >
+                          저장 &gt;
+                        </button>
+                        <button
+                          onClick={handleSubmitA}
+                          className="py-3 bg-slate-900 hover:bg-black text-white text-xs font-bold rounded"
+                        >
+                          최종제출 &gt;
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* 브라우저 Alert 모달 */}
+                  {alertMsgA && (
+                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center p-6 z-40">
+                      <div className="bg-white rounded-2xl p-5 w-full max-w-[300px] shadow-xl space-y-4">
+                        <p className="text-xs font-bold text-slate-400">e-health.go.kr 내용:</p>
+                        <p className="text-sm text-slate-800 leading-relaxed">{alertMsgA}</p>
+                        <button
+                          onClick={() => setAlertMsgA('')}
+                          className="w-full py-2.5 bg-blue-600 text-white font-bold rounded-xl text-sm"
+                        >
+                          확인
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ================= FLOW B: AI 자동 스캔 7단계 ================= */}
+              {mode === 'B' && (
+                <div className="flex-1 flex flex-col overflow-hidden bg-white">
+                  {/* B-1: 서류 준비 안내 */}
+                  {stepB === 1 && (
+                    <div className="flex-1 flex flex-col justify-between p-5 overflow-y-auto">
+                      <div>
+                        <div className="flex items-center gap-2 mb-5">
+                          <span className="text-lg text-slate-800">←</span>
+                          <span className="font-bold text-base text-slate-900">서류 업로드</span>
+                        </div>
+
+                        <h2 className="text-xl font-extrabold text-slate-900 leading-snug">
+                          지원금 청구를 위해
+                          <br />
+                          병원에서 받은 서류 2가지를
+                          <br />
+                          준비해 주세요.
+                        </h2>
+
+                        {/* 문서 일러스트 아이콘 */}
+                        <div className="my-5 flex justify-center">
+                          <div className="w-20 h-20 rounded-3xl bg-gradient-to-br from-blue-50 to-cyan-50 flex items-center justify-center shadow-inner relative">
+                            <span className="text-4xl">📄</span>
+                            <span className="absolute -bottom-1 -right-1 bg-cyan-500 text-white w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold shadow">
+                              ↑
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* AI 안내 배너 */}
+                        <div className="bg-blue-50/80 border border-blue-100 rounded-2xl p-3.5 text-center mb-4">
+                          <p className="text-xs font-semibold text-slate-800 leading-relaxed">
+                            순서 상관없이 받은 서류를 모두 찍어주세요.
+                            <br />
+                            <span className="text-blue-600 font-bold">AI가 알아서 분류해 드려요!</span>
+                          </p>
+                        </div>
+
+                        {/* 서류 및 계좌 카드 */}
+                        <div className="bg-slate-50 rounded-2xl p-4 space-y-3 border border-slate-100">
+                          <div className="flex items-start gap-2 text-xs">
+                            <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                              1
+                            </span>
+                            <div>
+                              <span className="font-bold text-slate-900">진료비 계산서·영수증</span>{' '}
+                              <span className="text-slate-500">(결제 금액이 나온 영수증)</span>
+                            </div>
+                          </div>
+                          <div className="flex items-start gap-2 text-xs">
+                            <span className="w-4 h-4 rounded-full border border-slate-400 flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">
+                              2
+                            </span>
+                            <div>
+                              <span className="font-bold text-slate-900">진료비 세부내역서</span>{' '}
+                              <span className="text-slate-500">(검사 항목이 적힌 내역서)</span>
+                            </div>
+                          </div>
+
+                          <hr className="border-slate-200" />
+
+                          <div className="space-y-2">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                              <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px]">
+                                ✓
+                              </span>
+                              <span>환급계좌를 확인해주세요!</span>
+                            </div>
+                            <div className="bg-white rounded-xl p-3 border border-slate-200">
+                              <p className="font-extrabold text-sm text-slate-900">신한은행</p>
+                              <p className="text-xs text-slate-600 mt-1">예금주 : 김민지</p>
+                              <p className="text-xs text-slate-600 font-mono mt-0.5">110-555-123456</p>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => setStepB(2)}
+                        className="w-full mt-4 py-3.5 bg-slate-900 hover:bg-black text-white font-bold rounded-2xl text-sm shadow-lg transition"
+                      >
+                        서류 제출 하기
+                      </button>
+                    </div>
+                  )}
+
+                  {/* B-2 ~ B-6: 카메라 스캔 및 AI 인식 팝업 플로우 */}
+                  {stepB >= 2 && stepB <= 6 && (
+                    <div className="flex-1 flex flex-col bg-stone-800 relative">
+                      {/* 스캔 상단 헤더 */}
+                      <div className="bg-white px-4 py-3 flex items-center justify-between z-10">
+                        <button
+                          onClick={() => setStepB(1)}
+                          className="text-lg text-slate-800 font-bold"
+                        >
+                          ←
+                        </button>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {stepB <= 3 ? '첫 번째 서류 촬영' : stepB <= 5 ? '두 번째 서류 촬영' : '촬영 완료'}
+                        </span>
+                        <button
+                          onClick={() => {
+                            if (stepB === 6) {
+                              setStepB(7);
+                              setCompletedB(true);
+                            }
+                          }}
+                          className={`text-sm font-bold ${
+                            stepB === 6 ? 'text-blue-600 cursor-pointer' : 'text-slate-300 cursor-not-allowed'
+                          }`}
+                        >
+                          완료
+                        </button>
+                      </div>
+
+                      {/* 카메라 뷰파인더 영역 (모의 문서 배경) */}
+                      <div className="flex-1 relative flex items-center justify-center p-5 overflow-hidden bg-amber-950/30">
+                        {/* 가상의 진료비 서류 이미지 */}
+                        <div className="w-full h-[88%] bg-[#f4f1ea] rounded shadow-lg p-4 text-[9px] text-slate-700 font-mono select-none opacity-95 border border-stone-300">
+                          <div className="text-center font-bold text-xs border-b border-slate-400 pb-1.5 mb-2">
+                            {stepB <= 3 ? '(외래) 진료비 계산서·영수증' : '(외래) 진료비 세부산정내역'}
+                          </div>
+                          <div className="grid grid-cols-3 gap-1 border-b border-slate-300 pb-1 mb-2 text-[8px]">
+                            <span>진료기간: 2026-12-01</span>
+                            <span>환자: 김민지</span>
+                            <span>진료과: 산부인과</span>
+                          </div>
+                          <div className="space-y-1.5 text-[8px] text-slate-600">
+                            <div className="flex justify-between border-b border-dashed border-slate-300 pb-1">
+                              <span>초진진찰료 (전문의)</span>
+                              <span>18,400원</span>
+                            </div>
+                            <div className="flex justify-between border-b border-dashed border-slate-300 pb-1">
+                              <span>항뮬러관호르몬(AMH) 난소기능검사</span>
+                              <span>65,000원</span>
+                            </div>
+                            <div className="flex justify-between border-b border-dashed border-slate-300 pb-1">
+                              <span>부인과 초음파 검사 (자궁·난소)</span>
+                              <span>46,600원</span>
+                            </div>
+                            <div className="flex justify-between font-bold text-slate-900 pt-2 text-[10px]">
+                              <span>환자부담 총액</span>
+                              <span>130,000원</span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* 흰색 L자 스캔 가이드 프레임 */}
+                        <div className="absolute inset-6 pointer-events-none">
+                          <div className="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-white rounded-tl-xl"></div>
+                          <div className="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-white rounded-tr-xl"></div>
+                          <div className="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-white rounded-bl-xl"></div>
+                          <div className="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-white rounded-br-xl"></div>
+                        </div>
+
+                        {/* B-3 팝업: 1차 인식 완료 */}
+                        {stepB === 3 && (
+                          <div className="absolute inset-0 bg-black/45 flex items-center justify-center p-5 z-20">
+                            <div className="bg-white rounded-3xl p-5 w-full shadow-2xl text-center space-y-4">
+                              <div>
+                                <h3 className="text-base font-extrabold text-slate-900">
+                                  진료비 영수증이 인식되었어요!
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-1">
+                                  이제 세부내역서를 찍어주세요.
+                                </p>
+                              </div>
+
+                              <div className="border border-slate-200 rounded-2xl p-3.5 space-y-2.5 text-left text-xs">
+                                <div className="flex items-center gap-2 font-bold text-slate-900">
+                                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px]">
+                                    ✓
+                                  </span>
+                                  <span>진료비 계산서·영수증 (1장)</span>
+                                </div>
+                                <div className="flex items-center gap-2 text-slate-400">
+                                  <span className="w-4 h-4 rounded-full bg-slate-300 text-white flex items-center justify-center text-[10px]">
+                                    ✓
+                                  </span>
+                                  <span>진료비 세부내역서 (0장)</span>
+                                </div>
+                              </div>
+
+                              <button
+                                onClick={() => setStepB(4)}
+                                className="w-full py-3 bg-slate-900 text-white font-bold rounded-2xl text-sm"
+                              >
+                                확인
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* B-5 팝업: 2차 인식 모두 완료 */}
+                        {stepB === 5 && (
+                          <div className="absolute inset-0 bg-black/45 flex items-center justify-center p-5 z-20">
+                            <div className="bg-white rounded-3xl p-5 w-full shadow-2xl text-center space-y-4">
+                              <div>
+                                <h3 className="text-base font-extrabold text-slate-900">
+                                  필수 서류가 모두 인식되었어요!
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-1">
+                                  확인 후 우측 상단 [완료]를 눌러주세요.
+                                </p>
+                              </div>
+
+                              <div className="border border-slate-200 rounded-2xl p-3.5 space-y-2.5 text-left text-xs">
+                                <div className="flex items-center gap-2 font-bold text-slate-900">
+                                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px]">
+                                    ✓
+                                  </span>
+                                  <span>진료비 계산서·영수증 (1장)</span>
+                                </div>
+                                <div className="flex items-center gap-2 font-bold text-slate-900">
+                                  <span className="w-4 h-4 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px]">
+                                    ✓
+                                  </span>
+                                  <span>진료비 세부내역서 (1장)</span>
+                                </div>
+                              </div>
+
+                              <button
+                                onClick={() => setStepB(6)}
+                                className="w-full py-3 bg-slate-900 text-white font-bold rounded-2xl text-sm"
+                              >
+                                확인
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 하단 셔터 영역 */}
+                      <div className="bg-white h-24 px-6 flex items-center justify-between shrink-0">
+                        {/* 썸네일 미리보기 */}
+                        <div className="w-11 h-11 rounded-lg bg-slate-100 border border-slate-300 flex items-center justify-center relative">
+                          {stepB >= 3 ? (
+                            <>
+                              <span className="text-lg">🧾</span>
+                              <span className="absolute -top-1.5 -right-1.5 bg-blue-600 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                                {stepB >= 5 ? 2 : 1}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-[10px] text-slate-400">0장</span>
+                          )}
+                        </div>
+
+                        {/* 셔터 버튼 */}
+                        <button
+                          onClick={() => {
+                            if (stepB === 2) setStepB(3);
+                            else if (stepB === 4) setStepB(5);
+                          }}
+                          disabled={stepB !== 2 && stepB !== 4}
+                          className={`w-14 h-14 rounded-full border-4 flex items-center justify-center transition ${
+                            stepB === 2 || stepB === 4
+                              ? 'border-slate-900 bg-white active:scale-90 cursor-pointer'
+                              : 'border-slate-300 bg-slate-100 cursor-not-allowed'
+                          }`}
+                          title="셔터 눌러 서류 촬영"
+                        >
+                          <div
+                            className={`w-10 h-10 rounded-full ${
+                              stepB === 2 || stepB === 4 ? 'bg-slate-900' : 'bg-slate-300'
+                            }`}
+                          ></div>
+                        </button>
+
+                        {/* 우측 균형용 안내 */}
+                        <div className="w-11 text-right">
+                          {(stepB === 2 || stepB === 4) && (
+                            <span className="text-[10px] font-bold text-blue-600 animate-pulse">
+                              터치 촬영
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* B-7: 서류 제출 완료 */}
+                  {stepB === 7 && (
+                    <div className="flex-1 flex flex-col justify-between p-5">
+                      <div>
+                        <div className="flex items-center mb-6">
+                          <span className="text-lg text-slate-800">←</span>
+                        </div>
+
+                        <div className="text-center mt-2">
+                          <p className="text-sm font-semibold text-slate-600">김민지님의</p>
+                          <h2 className="text-2xl font-extrabold text-slate-900 mt-1">
+                            세류 제출이 완료되었습니다!
+                          </h2>
+                        </div>
+
+                        <div className="my-10 flex justify-center">
+                          <div className="w-24 h-24 rounded-full bg-gradient-to-tr from-blue-100 via-sky-50 to-cyan-100 flex items-center justify-center shadow-inner relative">
+                            <span className="text-5xl">📄</span>
+                            <span className="absolute bottom-3 right-3 bg-cyan-500 text-white w-8 h-8 rounded-full flex items-center justify-center text-base font-bold shadow-md">
+                              ↑
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="bg-slate-100/80 rounded-2xl p-4 space-y-3">
+                          <div>
+                            <p className="text-xs font-bold text-slate-700 mb-1">입금 예정 계좌</p>
+                            <div className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 border border-slate-200/60">
+                              신한은행 110-555-123456 (김민지)
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold text-slate-700 mb-1">심사 담당 기관</p>
+                            <div className="bg-white rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 border border-slate-200/60">
+                              성남시 분당구 보건소
+                            </div>
+                          </div>
+                          <p className="text-[11px] text-slate-600 leading-relaxed pt-1">
+                            관할 보건소 확인 후 <strong className="text-slate-900">영업일 기준 14일 이내</strong>에 입력하신 계좌로 지원금이 입금됩니다.
+                          </p>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => setMode('SURVEY')}
+                        className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-bold rounded-2xl text-sm shadow-lg transition"
+                      >
+                        내 진행상황 확인하기 (설문 이동)
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ================= 비교 설문 응답 화면 ================= */
+            <div className="max-w-lg w-full px-4 mt-6">
+              <div className="bg-white rounded-3xl shadow-lg border border-slate-200 p-6 space-y-6">
+                <div>
+                  <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
+                    A/B 테스트 비교 설문
+                  </span>
+                  <h2 className="text-xl font-extrabold text-slate-900 mt-2">
+                    서류 업로드 방식 비교 평가
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-1">
+                    방금 체험하신 A안(기존 방식)과 B안(AI 자동 스캔)을 비교해 답변해 주세요.
+                  </p>
+                </div>
+
+                {/* 소요 시간 비교 카드 */}
+                <div className="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+                  <div className="text-center">
+                    <p className="text-xs text-slate-500">A안 (기존 e보건소)</p>
+                    <p className="text-lg font-extrabold text-slate-800 mt-1">
+                      {timerA > 0 ? formatTime(timerA) : '미체험'}
+                    </p>
+                    <p className="text-[11px] text-slate-400">{completedA ? '제출 완료' : '진행 전/중'}</p>
+                  </div>
+                  <div className="text-center border-l border-slate-200">
+                    <p className="text-xs text-blue-600 font-semibold">B안 (AI 자동 스캔)</p>
+                    <p className="text-lg font-extrabold text-blue-600 mt-1">
+                      {timerB > 0 ? formatTime(timerB) : '미체험'}
+                    </p>
+                    <p className="text-[11px] text-blue-500">{completedB ? '제출 완료' : '진행 전/중'}</p>
+                  </div>
+                </div>
+
+                {/* Q1 */}
+                <div className="space-y-2">
+                  <label className="block text-sm font-bold text-slate-900">
+                    Q1 (선호도): 두 가지 서류 제출 방식 중, 실제 병원에서 영수증을 받아 제출할 때 더 쉽고 빠르다고 느껴지는 방식은 무엇인가요?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {['A안 (기존 방식)', 'B안 (AI 자동 스캔)'].map((opt) => (
+                      <button
+                        key={opt}
+                        onClick={() => setQ1(opt)}
+                        className={`py-3 px-3 rounded-xl text-xs font-bold border transition ${
+                          q1 === opt
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Q2 */}
+                <div className="space-y-2">
+                  <label className="block text-sm font-bold text-slate-900">
+                    Q2 (오류 안심도): 서류를 잘못 올리거나 누락할 걱정 없이 안전하게 제출할 수 있을 것 같은 방식은 무엇인가요?
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {['A안 (기존 방식)', 'B안 (AI 자동 스캔)'].map((opt) => (
+                      <button
+                        key={opt}
+                        onClick={() => setQ2(opt)}
+                        className={`py-3 px-3 rounded-xl text-xs font-bold border transition ${
+                          q2 === opt
+                            ? 'bg-blue-600 text-white border-blue-600'
+                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                        }`}
+                      >
+                        {opt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Q3 */}
+                <div className="space-y-2">
+                  <label className="block text-sm font-bold text-slate-900">
+                    Q3 (결정적 이유): 해당 안을 선택하신 가장 큰 이유는 무엇인가요?
+                  </label>
+                  <textarea
+                    rows="3"
+                    value={q3}
+                    onChange={(e) => setQ3(e.target.value)}
+                    placeholder="예: 영수증과 세부내역서를 직접 분류하지 않아도 되고, 팝업으로 바로 확인해 주어서 안심이 됩니다."
+                    className="w-full border border-slate-300 rounded-xl p-3 text-xs focus:outline-none focus:border-blue-500"
+                  ></textarea>
+                </div>
+
+                {!surveySubmitted ? (
+                  <button
+                    onClick={() => {
+                      if (!q1 || !q2) {
+                        alert('Q1과 Q2 항목을 선택해 주세요!');
+                        return;
+                      }
+                      setSurveySubmitted(true);
+                    }}
+                    className="w-full py-3.5 bg-slate-900 hover:bg-black text-white font-bold rounded-2xl text-sm transition"
+                  >
+                    설문 결과 요약 보기
+                  </button>
+                ) : (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-2 text-xs text-emerald-900">
+                    <p className="font-extrabold text-sm">🎉 테스트 응답이 기록되었습니다!</p>
+                    <p>• 소요 시간: A안 ({formatTime(timerA)}) vs B안 ({formatTime(timerB)})</p>
+                    <p>• 선호 방식(Q1): <strong>{q1}</strong></p>
+                    <p>• 오류 안심도(Q2): <strong>{q2}</strong></p>
+                    {q3 && <p>• 선택 이유(Q3): "{q3}"</p>}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<ABTestPrototype />);
+  </script>
+</body>
+</html>
